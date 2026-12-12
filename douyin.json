@@ -1,0 +1,514 @@
+{
+  "name": "douyin",
+  "nodes": [
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "= {\n     \"success\": true,\n     \"taskId\": \"{{ $json.body.sessionId }}\",\n     \"status\": \"processing\",\n     \"message\": \"任务已接收，正在生成分镜文档...\"\n   }",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        176,
+        368
+      ],
+      "id": "a6372ced-95c6-5c98-bbd2-f24cb3d40ae1",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://dify.example.com/v1/chat-messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"inputs\": {\n    \"topic\": \"{{ $json.params['主题/产品'] }}\",\n    \"audience\": \"{{ $json.params['目标人群'] }}\",\n    \"duration\": \"{{ $json.params['视频时长'] }}\",\n    \"style\": \"{{ $json.params['脚本风格'] }}\",\n    \"videoType\": \"{{ $json.params['视频类型'] }}\",\n    \"requirements\": \"视频比例: {{ $json.params['视频比例'] || '9:16竖屏' }}\\n分镜数量: {{ $json.params['分镜数量'] || '4-6个' }}\\n核心卖点: {{ $json.params['核心卖点'] || '' }}\\n画面风格: {{ $json.params['画面风格'] || '' }}\\n配音风格: {{ $json.params['配音风格'] || '' }}\\nBGM风格: {{ $json.params['BGM 风格'] || '' }}\\nCTA: {{ $json.params['CTA/行动引导'] || '' }}\\n参考: {{ $json.params['参考视频/灵感'] || '' }}\\n补充: {{ $json.params['补充说明'] || '' }}\"\n  },\n  \"query\": \"请根据以上参数生成分镜文档\",\n  \"response_mode\": \"blocking\",\n  \"user\": \"{{ $json.taskId }}\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        592,
+        368
+      ],
+      "id": "9de4b1fb-fc0a-589b-b387-1c84aaded2f1",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst TASKS_FILE = '/home/node/tasks/n8n_douyin_tasks.json';\n\nfunction readTasks() {\n  try {\n    if (!fs.existsSync(TASKS_FILE)) return {};\n    return JSON.parse(fs.readFileSync(TASKS_FILE, 'utf8'));\n  } catch { return {}; }\n}\n\nfunction writeTasks(tasks) {\n  fs.writeFileSync(TASKS_FILE, JSON.stringify(tasks), 'utf8');\n}\n\nfunction saveTask(taskId, data) {\n  const tasks = readTasks();\n  tasks[taskId] = { ...(tasks[taskId] || {}), ...data };\n  writeTasks(tasks);\n}\n// ===== 工具函数结束 =====\n\nconst response = $input.first().json;\nlet answer = response.answer || response.data?.answer || '';\n\n// 剥离 Dify 模型返回的 <think>...</think> 思考过程（DeepSeek 等模型会包含）\nanswer = answer.replace(/<think>[\\s\\S]*?<\\/think>\\s*/g, '').trim();\n\n// 尝试解析 JSON\nlet storyboard;\ntry {\n  storyboard = JSON.parse(answer);\n} catch {\n  // 可能包含 ```json 标记，尝试提取\n  const match = answer.match(/```json\\s*([\\s\\S]*?)```/);\n  if (match) {\n    storyboard = JSON.parse(match[1]);\n  } else {\n    // 尝试从混合文本中提取第一个 JSON 对象\n    const jsonMatch = answer.match(/\\{[\\s\\S]*\\}/);\n    if (jsonMatch) {\n      storyboard = JSON.parse(jsonMatch[0]);\n    } else {\n      storyboard = { raw: answer };\n    }\n  }\n}\n\n// 更新任务状态（写入文件）\n// ⚠️ 注意：下面 $('保存任务状态') 必须与你在 n8n 中节点 1.2 的标题完全一致\n// 如果你的节点名不同（如 \"Code\"、\"Code1\" 等），请改成你的实际节点名\nconst taskId = $('保存任务状态').first().json.taskId;\n\n// 提取 Dify 会话 ID（用于后续修改对话保留多轮记忆）\n// Dify 在首次对话返回时会生成 conversation_id，后续带上它即可继续同一会话\nconst conversationId = response.conversation_id || response.data?.conversation_id || null;\n\n// 生成文本预览\nconst previewText = typeof storyboard === 'object' && storyboard.scenes\n  ? storyboard.scenes.map((s, i) => \n      `【场景${i+1}】${s.title || ''}\\n时长: ${s.duration || ''}\\n画面: ${s.visualDescription || ''}\\n旁白: ${s.narration || ''}\\n字幕: ${s.subtitle || ''}`\n    ).join('\\n\\n')\n  : answer;\n\nsaveTask(taskId, {\n  status: 'waiting_user_feedback',\n  stepName: 'waiting_user_feedback',\n  message: '分镜文档已生成，请审核确认',\n  storyboardDocument: storyboard,\n  conversationId,                     // 新增：持久化 Dify 会话 ID\n  allowRevise: true,\n  allowConfirm: true,\n  preview: { text: previewText },\n});\n\nreturn [{ json: { taskId, storyboard, conversationId } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        368
+      ],
+      "id": "17fd73ee-59d2-5a7e-bb7b-ee6361ae7799",
+      "name": "读取初稿"
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst TASKS_FILE = '/home/node/tasks/n8n_douyin_tasks.json';\n\nfunction readTasks() {\n  try {\n    if (!fs.existsSync(TASKS_FILE)) return {};\n    return JSON.parse(fs.readFileSync(TASKS_FILE, 'utf8'));\n  } catch { return {}; }\n}\n\nfunction writeTasks(tasks) {\n  fs.writeFileSync(TASKS_FILE, JSON.stringify(tasks), 'utf8');\n}\n\nfunction saveTask(taskId, data) {\n  const tasks = readTasks();\n  tasks[taskId] = { ...(tasks[taskId] || {}), ...data };\n  writeTasks(tasks);\n}\n// ===== 工具函数结束 =====\n\n// 提取请求参数\nconst { sessionId, params, platform } = $input.first().json.body;\n\n// 组装任务数据\nconst taskData = {\n  taskId: sessionId,\n  platform: platform || 'douyin',\n  status: 'processing',\n  stepName: 'douyin_storyboard_generating',\n  message: '正在生成分镜文档...',\n  params: params,\n  createdAt: new Date().toISOString(),\n};\n\n// 保存到文件（持久化存储，多任务并发安全）\nsaveTask(sessionId, taskData);\n\nreturn [{ json: taskData }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        384,
+        368
+      ],
+      "id": "3a1adc22-812f-5078-bdd2-4f6182af523f",
+      "name": "保存任务状态"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "example-video-start",
+        "responseMode": "responseNode",
+        "options": {},
+        "authentication": "headerAuth"
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -32,
+        368
+      ],
+      "id": "ec9a377e-83f1-5345-b115-a1a71a5cce69",
+      "name": "启动"
+    },
+    {
+      "parameters": {
+        "path": "example-video-status",
+        "responseMode": "responseNode",
+        "options": {},
+        "authentication": "headerAuth"
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        96
+      ],
+      "id": "e7e9742e-cf43-5320-867a-e8edc7fb4e5a",
+      "name": "查询"
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst TASKS_FILE = '/home/node/tasks/n8n_douyin_tasks.json';\n\nfunction readTasks() {\n  try {\n    if (!fs.existsSync(TASKS_FILE)) return {};\n    return JSON.parse(fs.readFileSync(TASKS_FILE, 'utf8'));\n  } catch { return {}; }\n}\n\nfunction getTask(taskId) {\n  return readTasks()[taskId] || null;\n}\n// ===== 工具函数结束 =====\n\nconst taskId = $input.first().json.query.taskId;\nconst task = getTask(taskId);\n\nif (!task) {\n  return [{\n    json: {\n      success: false,\n      status: 'processing',\n      message: '任务初始化中...',\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    success: true,\n    status: task.status,\n    stepName: task.stepName,\n    message: task.message,\n    preview: task.preview || null,\n    storyboardDocument: task.storyboardDocument || null,\n    allowRevise: task.allowRevise || false,\n    allowConfirm: task.allowConfirm || false,\n    downloadUrl: task.downloadUrl || null,\n    fileList: task.fileList || [],\n    generationProgress: task.generationProgress || null,\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        96
+      ],
+      "id": "cb2cac31-1548-5228-a824-b8648414250f",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        416,
+        96
+      ],
+      "id": "0ba70e5e-8b82-5a17-906a-55e3dc9722c8",
+      "name": "Respond to Webhook1"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "example-video-action",
+        "options": {},
+        "authentication": "headerAuth"
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -128,
+        -480
+      ],
+      "id": "c849afbd-24d7-549f-b883-5db95cbd9d02",
+      "name": "Webhook"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.action }}",
+                    "rightValue": "revise",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "0ec533f9-0c6f-5214-aa63-a47e38faffc7"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "修改"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "119b9b47-6bd0-5c68-be4e-a851cce3f10d",
+                    "leftValue": "={{ $json.body.action }}",
+                    "rightValue": "confirm",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "确认"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "e1a45a1b-2900-5d40-9c26-90dd0b599379",
+                    "leftValue": "={{ $json.body.action }}",
+                    "rightValue": "generate_media",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "生成素材"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        288,
+        -368
+      ],
+      "id": "b568da21-94b4-5c25-9900-a214c3929aeb",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://dify.example.com/v1/chat-messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"inputs\": {\n    \"topic\": \"{{ $json.params['主题/产品'] }}\",\n    \"audience\": \"{{ $json.params['目标人群'] }}\",\n    \"duration\": \"{{ $json.params['视频时长'] }}\",\n    \"style\": \"{{ $json.params['脚本风格'] }}\",\n    \"videoType\": \"{{ $json.params['视频类型'] }}\",\n    \"requirements\": \"视频比例: {{ $json.params['视频比例'] || '9:16竖屏' }}\\n分镜数量: {{ $json.params['分镜数量'] || '4-6个' }}\\n核心卖点: {{ $json.params['核心卖点'] || '' }}\\n画面风格: {{ $json.params['画面风格'] || '' }}\\n配音风格: {{ $json.params['配音风格'] || '' }}\\nBGM风格: {{ $json.params['BGM 风格'] || '' }}\\nCTA: {{ $json.params['CTA/行动引导'] || '' }}\\n参考: {{ $json.params['参考视频/灵感'] || '' }}\\n补充: {{ $json.params['补充说明'] || '' }}\"\n  },\n  \"query\": \"{{ $json.feedback }}\",\n  \"response_mode\": \"blocking\",\n  \"user\": \"{{ $json.taskId }}\",\n  \"conversation_id\":\"{{ $json.conversationId }}\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        752,
+        -672
+      ],
+      "id": "a780e178-24a1-54f3-badd-9043b2359118",
+      "name": "HTTP Request1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst TASKS_FILE = '/home/node/tasks/n8n_douyin_tasks.json';\n\nfunction readTasks() {\n  try {\n    if (!fs.existsSync(TASKS_FILE)) return {};\n    return JSON.parse(fs.readFileSync(TASKS_FILE, 'utf8'));\n  } catch { return {}; }\n}\n\nfunction writeTasks(tasks) {\n  fs.writeFileSync(TASKS_FILE, JSON.stringify(tasks), 'utf8');\n}\n\nfunction saveTask(taskId, data) {\n  const tasks = readTasks();\n  tasks[taskId] = { ...(tasks[taskId] || {}), ...data };\n  writeTasks(tasks);\n}\n// ===== 工具函数结束 =====\n\nconst response = $input.first().json;\nlet answer = response.answer || response.data?.answer || '';\nanswer = answer.replace(/<think>[\\s\\S]*?<\\/think>\\s*/g, '').trim();\n\nlet storyboard;\ntry {\n  storyboard = JSON.parse(answer);\n} catch {\n  const match = answer.match(/```json\\s*([\\s\\S]*?)```/);\n  if (match) {\n    storyboard = JSON.parse(match[1]);\n  } else {\n    const jsonMatch = answer.match(/\\{[\\s\\S]*\\}/);\n    storyboard = jsonMatch ? JSON.parse(jsonMatch[0]) : { raw: answer };\n  }\n}\n\n// ⚠️ 这里引用修改意见分支的 Code 节点（2.3a）拿 taskId\nconst taskId = $('获取修改内容').first().json.taskId;  // 改成你节点 2.3a 的实际标题\n\n// 保留原有的 conversation_id（不会变）\nconst conversationId = response.conversation_id || $('Code').first().json.conversationId;\n\nconst previewText = typeof storyboard === 'object' && storyboard.scenes\n  ? storyboard.scenes.map((s, i) =>\n      `【场景${i+1}】${s.title || ''}\\n时长: ${s.duration || ''}\\n画面: ${s.visualDescription || ''}\\n旁白: ${s.narration || ''}\\n字幕: ${s.subtitle || ''}`\n    ).join('\\n\\n')\n  : answer;\n\nsaveTask(taskId, {\n  status: 'waiting_user_feedback',\n  stepName: 'waiting_user_feedback',\n  message: '分镜文档已重新生成，请审核确认',\n  storyboardDocument: storyboard,\n  conversationId,                     // 保留会话 ID\n  allowRevise: true,\n  allowConfirm: true,\n  preview: { text: previewText },\n});\n\nreturn [{ json: { taskId, storyboard, conversationId } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        -672
+      ],
+      "id": "6282eb9d-76f0-5ec6-8fe7-49cea35c45ae",
+      "name": "读取初稿1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst TASKS_FILE = '/home/node/tasks/n8n_douyin_tasks.json';\n\nfunction readTasks() {\n  try {\n    if (!fs.existsSync(TASKS_FILE)) return {};\n    return JSON.parse(fs.readFileSync(TASKS_FILE, 'utf8'));\n  } catch { return {}; }\n}\n\nfunction writeTasks(tasks) {\n  fs.writeFileSync(TASKS_FILE, JSON.stringify(tasks), 'utf8');\n}\n\nfunction saveTask(taskId, data) {\n  const tasks = readTasks();\n  tasks[taskId] = { ...(tasks[taskId] || {}), ...data };\n  writeTasks(tasks);\n}\n\nfunction getTask(taskId) {\n  return readTasks()[taskId] || null;\n}\n// ===== 工具函数结束 =====\n\nconst { taskId, feedback } = $input.first().json.body;\nconst task = getTask(taskId);\n\nsaveTask(taskId, {\n  status: 'processing',\n  stepName: 'douyin_storyboard_generating',\n  message: '正在根据修改意见重新生成分镜文档...',\n  allowRevise: false,\n  allowConfirm: false,\n});\n\nreturn [{ json: { taskId, feedback, params: task?.params,conversationId: task?.conversationId } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        464,
+        -672
+      ],
+      "id": "b93b3924-a0bf-55d8-89e1-a7ff0178a2b5",
+      "name": "获取修改内容"
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst TASKS_FILE = '/home/node/tasks/n8n_douyin_tasks.json';\n\nfunction readTasks() {\n  try {\n    if (!fs.existsSync(TASKS_FILE)) return {};\n    return JSON.parse(fs.readFileSync(TASKS_FILE, 'utf8'));\n  } catch { return {}; }\n}\n\nfunction writeTasks(tasks) {\n  fs.writeFileSync(TASKS_FILE, JSON.stringify(tasks), 'utf8');\n}\n\nfunction saveTask(taskId, data) {\n  const tasks = readTasks();\n  tasks[taskId] = { ...(tasks[taskId] || {}), ...data };\n  writeTasks(tasks);\n}\n// ===== 工具函数结束 =====\n\nconst { taskId } = $input.first().json.body;\n\nsaveTask(taskId, {\n  status: 'processing',\n  message: '分镜已确认',\n});\n\nreturn [{ json: { success: true, message: '分镜已确认' } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        -512
+      ],
+      "id": "7a76e82d-53c8-53e1-9c15-c5eaf0d09fd0",
+      "name": "确认分支"
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst TASKS_FILE = '/home/node/tasks/n8n_douyin_tasks.json';\n\nfunction readTasks() {\n  try {\n    if (!fs.existsSync(TASKS_FILE)) return {};\n    return JSON.parse(fs.readFileSync(TASKS_FILE, 'utf8'));\n  } catch { return {}; }\n}\n\nfunction writeTasks(tasks) {\n  fs.writeFileSync(TASKS_FILE, JSON.stringify(tasks), 'utf8');\n}\n\nfunction saveTask(taskId, data) {\n  const tasks = readTasks();\n  tasks[taskId] = { ...(tasks[taskId] || {}), ...data };\n  writeTasks(tasks);\n}\n\nfunction getTask(taskId) {\n  return readTasks()[taskId] || null;\n}\n// ===== 工具函数结束 =====\n\nconst { taskId } = $input.first().json.body;\nconst task = getTask(taskId);\n\nsaveTask(taskId, {\n  status: 'processing',\n  stepName: 'douyin_media_generating',\n  message: '正在批量生成素材...',\n});\n\n// 传递分镜数据给下一步\nconst storyboard = task?.storyboardDocument;\nconst scenes = storyboard?.scenes || [];\n\nreturn [{ json: { taskId, scenes, params: task?.params } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        496,
+        -256
+      ],
+      "id": "1ff3f7bc-2f0e-5093-9156-e673a278dc0a",
+      "name": "素材生成"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        944,
+        -352
+      ],
+      "id": "23b82266-b175-5aa0-9a62-bed8896a2c8c",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst TASKS_FILE = '/home/node/tasks/n8n_douyin_tasks.json';\n\nfunction readTasks() {\n  try {\n    if (!fs.existsSync(TASKS_FILE)) return {};\n    return JSON.parse(fs.readFileSync(TASKS_FILE, 'utf8'));\n  } catch { return {}; }\n}\n\nfunction writeTasks(tasks) {\n  fs.writeFileSync(TASKS_FILE, JSON.stringify(tasks), 'utf8');\n}\n\nfunction saveTask(taskId, data) {\n  const tasks = readTasks();\n  tasks[taskId] = { ...(tasks[taskId] || {}), ...data };\n  writeTasks(tasks);\n}\n// ===== 工具函数结束 =====\n\nconst taskId = $('素材生成').first().json.taskId;\nconst scenes = $('素材生成').first().json.scenes;\nconst currentIndex = $input.first().json.$itemIndex || 0;\nconst scene = $input.first().json;\n\nsaveTask(taskId, {\n  generationProgress: {\n    current: currentIndex,\n    total: scenes.length,\n    currentStep: `正在生成第${currentIndex + 1}个分镜的素材...`,\n  },\n});\n\nreturn [{ json: { taskId, scene, sceneIndex: currentIndex + 1 } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1696,
+        -304
+      ],
+      "id": "b3eeb3c9-ab17-51c0-9684-5bf837225963",
+      "name": "Code in JavaScript1"
+    }
+  ],
+  "connections": {
+    "Respond to Webhook": {
+      "main": [
+        [
+          {
+            "node": "保存任务状态",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "读取初稿",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "保存任务状态": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "启动": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "查询": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "获取修改内容",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "确认分支",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "素材生成",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request1": {
+      "main": [
+        [
+          {
+            "node": "读取初稿1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "获取修改内容": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "素材生成": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "pinData": {},
+  "active": false,
+  "tags": []
+}

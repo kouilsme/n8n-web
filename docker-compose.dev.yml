@@ -1,0 +1,36 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: workflow_studio
+      POSTGRES_USER: workflow_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in backend/.env and pass --env-file backend/.env}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - workflow_postgres_dev:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U workflow_user -d workflow_studio"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: ./backend/.env
+    environment:
+      NODE_ENV: development
+      PORT: 4000
+      DATABASE_URL: postgresql://workflow_user:${POSTGRES_PASSWORD:?Use a random hex password}@postgres:5432/workflow_studio?schema=public
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET}
+      ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD:?Set ADMIN_INITIAL_PASSWORD}
+      COOKIE_SECURE: "false"
+      FRONTEND_ORIGIN: http://localhost:3000
+    ports:
+      - "127.0.0.1:4000:4000"
+
+volumes:
+  workflow_postgres_dev:

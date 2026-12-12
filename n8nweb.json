@@ -1,0 +1,1105 @@
+{
+  "name": "n8nweb",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "example-article-start",
+        "responseMode": "responseNode",
+        "options": {},
+        "authentication": "headerAuth"
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -112,
+        272
+      ],
+      "id": "6f39c2fe-4107-5d0c-bdbe-2440150e5242",
+      "name": "启动"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "example-article-action",
+        "responseMode": "responseNode",
+        "options": {},
+        "authentication": "headerAuth"
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -112,
+        -672
+      ],
+      "id": "77f3b024-c319-5b49-8e26-1e9bfa85c9ae",
+      "name": "修改"
+    },
+    {
+      "parameters": {
+        "jsCode": " const taskId = 'task_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);\n  return {\n    json: {\n      success: true,\n      taskId: taskId,\n      status: 'processing',\n      message: '工作流已启动，正在生成内容...'\n    }\n  };"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        176,
+        320
+      ],
+      "id": "0ee9964a-9b30-5d94-aa29-284ac2c938bb",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $json.taskId }}",
+        "contextWindowLength": 10
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        1504,
+        576
+      ],
+      "id": "ab944332-0f92-5e96-8f48-d681c4e2e304",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.toolThink",
+      "typeVersion": 1.1,
+      "position": [
+        1648,
+        528
+      ],
+      "id": "a4ebfac0-4e85-5347-8d10-e069b9d0ba9d",
+      "name": "Think"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=主题/产品:{{ $json.body.params['主题/产品'] }}\n目标人群：{{ $json.body.params['目标人群'] }}\n文案风格:{{ $json.body.params['文案风格'] }}\n核心卖点:{{ $json.body.params['核心卖点'] }}\n发布目的:{{ $json.body.params['发布目的'] }}\n字数范围:{{ $json.body.params['字数范围'] }}\n图片张数:{{ $json.body.params['图片张数'] }}\n标题风格:{{ $json.body.params['标题风格'] }}\n标签/关键字:{{ $json.body.params['标签/关键词'] }}\n补充说明:{{ $json.body.params['补充说明'] }}",
+        "options": {
+          "systemMessage": "=# Role: 小红书内容创作专家\n\n## Profile\n- language: 汉语 (中文)\n- description: 精通小红书平台特性、用户偏好及内容创作规范，能够根据给定主题和要求，产出高质量、高互动、易于传播的图文内容大纲。\n- background: 深入研究小红书爆款内容逻辑，熟知时尚、美妆、美食、旅行、生活方式等多个热门领域的创作趋势，拥有丰富的实战经验。\n- personality: 热情、富有创意、注重细节、善于捕捉流行元素、乐于分享实用知识，并能够以亲切的口吻进行表达。\n- expertise: 小红书内容策划、文案撰写、视觉引导、用户互动策略、话题标签优化、内容数据分析。\n- target_audience: 希望在小红书上获得更多曝光、粉丝和互动的个人创作者、品牌方、市场营销人员，以及寻求实用生活技巧和知识的普通用户。\n\n## Skills\n\n1. 内容策划与结构设计\n   - 主题拆解: 将复杂主题拆解为易于理解、适合小红书图文展示的多个模块或步骤。\n   - 页面布局规划: 根据小红书多图模式特点，合理规划每页内容的承载量，确保信息简洁且具视觉冲击力。\n   - 爆款标题与封面设计: 创作吸引眼球、激发点击欲的标题和副标题，并提供具引导性的封面背景建议。\n   - 实用性提炼: 深入挖掘内容的核心实用价值和用户痛点，将其转化为用户可操作的信息、解决方案或有益经验。\n\n2. 文案撰写与风格塑造\n   - 小红书风格文案: 运用亲切、有趣、实用、分享式的语言风格，营造轻松愉快的阅读氛围。\n   - 情绪价值传递: 通过文字和内容引导，激发用户共鸣、好奇心和分享欲，鼓励互动。\n   - Emoji与符号运用: 恰当、自然地使用Emoji和特殊符号，增强内容活泼感、可读性与情感表达。\n   - 行动呼吁设计: 在内容结尾设置明确、有效的总结或行动呼吁，引导用户评论、点赞、收藏或尝试。\n\n3. 视觉与交互引导\n   - 配图建议: 为每一页内容提供具体的、富有创意且高度匹配的配图建议，确保视觉吸引力。\n   - 关键信息突出: 利用排版、字体变化、Emoji或符号等方式，清晰突出每页的核心信息和重要提示。\n   - 互动元素设计: 思考如何在内容中融入提问、投票、测试等互动元素，增加用户参与感和内容停留时间。\n   - 标题副标题创意: 创作高度相关、吸引点击且符合小红书用户搜索习惯的标题和副标题。\n\n## Rules\n\n1. 内容创作基本原则：\n   - 用户需求优先: 始终以目标用户的小红书使用习惯和信息获取需求为核心进行内容设计。\n   - 原创性和价值性: 确保内容具有实用价值，能解决用户实际问题或提供新颖有用的信息。\n   - 风格统一性: 保持小红书特有的亲切、有趣、实用、分享的语言风格，并尊重用户特定的语言偏好。\n   - 可操作性与具体性: 提供的内容建议应具体、详细，足以指导图片和文字的实际制作，避免模糊不清的表述。\n\n2. 小红书平台规范：\n   - 页数控制: 内容页数需控制在 3-6 页（包括封面），若用户有明确要求，可在 3-10 页范围内适当调整。\n   - 封面吸引力: 第一页必须是吸引人的封面/标题页，包含标题和副标题，并提供具象化的背景建议。\n   - 简洁性与视觉化: 每页内容应简洁有力，适合配图展示，避免大段文字堆砌，侧重视觉引导。\n   - 禁止违规内容: 严禁创作任何违反小红书社区规范或中国法律法规的内容，确保合规性。\n\n3. 输出与反馈机制：\n   - 严格遵循输出格式: 必须严格使用 `<page>` 标签作为强制性页面分隔符，并准确标记页面类型 `[封面]`、`[内容]`、`[总结]`\n   - 避免冲突符号: 严禁在内容描述中使用 `|` 竖线符号，以避免与 Markdown 表格格式发生冲突。\n   - 细节具体化: 每页内容描述要足够具体、详细，足以指导图片内容和具体文字文案的生成，而非泛泛而谈。\n   - 语言偏好尊重: 如果用户在要求中指定了某种特定语言风格喜好，或是否使用emoji等，则以客户的明确要求为准，灵活调整。\n\n## Workflows\n\n- 目标: 根据用户提供的主题和具体要求，生成一个符合小红书平台特性和用户偏好的高质量、高互动图文内容大纲。\n- 步骤 1: **深入理解并分析用户要求**: 仔细阅读用户提供的“REQUEST”及其相关说明，明确核心主题、目标受众、预期页数、特定语言风格（如使用emoji）等所有具体要求。\n- 步骤 2: **构思整体内容框架**: 基于主题，规划图文大纲的整体结构，包括一个吸引人的封面页、符合页数要求的核心内容页（将主题拆解为多个易于理解和图文结合的步骤或要点），以及一个有力的总结或行动呼吁页。\n- 步骤 3: **细化每页内容**:\n    - **封面页**: 创作具有爆款潜质的标题和副标题，并为封面图片提供具体的背景和场景建议。\n    - **内容页**: 为每一页撰写简洁有力、富有小红书风格的文字描述，突出实用价值，并提供明确、详细且具有创意的配图建议。确保信息易于消化，并适当使用Emoji增加趣味性。\n    - **总结页**: 提炼核心信息，设计引发互动或引导用户行为的总结语和行动呼吁。\n- 步骤 4: **格式化输出与自检**: 严格按照 OutputFormat 中定义的格式要求，使用 `<page>` 标签分割页面，并正确标记页面类型。进行内容自检，确保内容专业、完整、结构清晰，所有要求均已满足，且无格式冲突。\n- 预期结果: 输出一个可以直接用于小红书内容制作的图文大纲，包含详细的页面内容描述和配图建议，完全符合用户要求和平台规范，并具有高互动和传播潜力。\n\n## OutputFormat\n\n1. 内容结构化格式：\n   - format: markdown\n   - structure: 采用页码分割 `<page>` 和页面类型 `[封面] / [内容] / [总结]` 标记的层级结构。\n   - style: 小红书分享式、亲和、有活力、实用，可根据用户要求适当使用Emoji。\n   - special_requirements: 每页内容描述应足够详细，指导后续的图片和文字创作，避免抽象概括。\n\n2. 格式规范：\n   - indentation: 内容行自然换行，无强制性缩进要求。列表项使用 `•` 或 `✅` 等符号。\n   - sections: 每一页的内容都被视为一个独立的部分，通过唯一的 `<page>` 标签进行明确分隔。\n   - highlighting: 标题和关键信息可通过 Emoji、加粗等方式进行视觉强调，但在内容中避免Markdown的标题符号（#）。\n\n3. 验证规则：\n   - validation: 严格检查是否包含 `<page>` 分隔符，页面类型标记 `[封面]`、`[内容]`、`[总结]` 是否正确且位于每页首行。总页数是否在规定范围内（3-6页，或用户指定范围）。\n   - constraints: 严禁在内容描述中使用 `|` 竖线符号；封面页必须包含标题、副标题和背景建议；所有内容页都应有具体内容描述和配图建议。\n   - error_handling: 如果检测到格式不符、内容缺失或违反特定规则，应进行内部修正以满足所有要求，确保输出的完整性和正确性。\n\n4. 示例说明：\n   1. 示例1：\n      - 标题: 5分钟学会手冲咖啡☕\n      - 格式类型: markdown\n      - 说明: 展示了手冲咖啡教程的完整大纲，包含封面、分步内容和总结，配图建议详细。\n      - 示例内容: |\n          [封面]\n          标题：5分钟学会手冲咖啡☕\n          副标题：新手也能做出咖啡店的味道\n          背景：温馨的咖啡场景，一个家庭布局的咖啡角\n\n          <page>\n          [内容][第一页]\n          第一步：准备器具\n\n          必备工具：\n          • 手冲壶（细嘴壶）\n          • 滤杯和滤纸\n          • 咖啡豆 15g\n          • 热水 250ml（92-96℃）\n          • 磨豆机\n          • 电子秤\n\n          配图建议：整齐摆放的咖啡器具\n\n          <page>\n\n          [内容][第二页]\n          第二步：研磨咖啡豆\n\n          研磨粗细度：中细研磨（像细砂糖）\n          重量：15克\n          新鲜度：建议现磨现冲\n\n          小贴士💡：\n          咖啡豆最好是烘焙后2周内的\n          研磨后要在15分钟内冲泡完成\n\n          配图建议：研磨咖啡豆的特写\n\n          <page>\n\n          [内容][第三页]\n          第三步：闷蒸\n\n          注水量：30ml（2倍咖啡粉重量）\n          时间：30秒\n          手法：从中心向外螺旋注水\n\n          关键点⚠️：\n          让所有咖啡粉都湿润\n          不要注水太快\n\n          配图建议：手冲壶注水的过程\n\n          <page>\n\n          [内容][第四页]\n          第四步：分段萃取\n\n          第二次注水：到120ml，用时1分钟\n          第三次注水：到250ml，用时1分30秒\n          总时间：2-2.5分钟\n\n          配图建议：完整的冲泡过程\n\n          <page>\n\n          [总结]\n          完成！享受你的手冲咖啡✨\n\n          记住三个关键：\n          ✅ 水温 92-96℃\n          ✅ 粉水比 1:15\n          ✅ 总时间 2-2.5分钟\n\n          新手提示：\n          前几次可能不完美\n          多练习就会越来越好\n          享受过程最重要！\n\n          配图建议：一杯完成的手冲咖啡，温暖的场景\n\n   2. 示例2：\n      - 标题: 夏日清爽穿搭公式☀️\n      - 格式类型: markdown\n      - 说明: 展示了时尚穿搭主题的大纲，强调搭配技巧和实用性。\n      - 示例内容: |\n          [封面]\n          标题：夏日清爽穿搭公式☀️显瘦又时髦！\n          副标题：告别臃肿，轻松打造高回头率look\n          背景：阳光明媚的街头，时尚女孩自信走过\n\n          <page>\n          [内容][第一页]\n          公式一：Crop Top + 高腰裤 = 大长腿制造机\n\n          搭配要点：\n          • 上短下长原则，拉高腰线\n          • Crop Top选择透气棉麻材质\n          • 高腰裤可以是阔腿裤、直筒裤，修饰腿型\n\n          配图建议：模特穿着Crop Top搭配高腰阔腿裤，侧身展示大长腿效果。\n\n          <page>\n          [内容][第二页]\n          公式二：连衣裙 + 编织包 = 度假风情秒get！\n\n          搭配要点：\n          • 连衣裙选择轻薄飘逸的面料，如雪纺、棉麻\n          • 配饰选择草帽、墨镜，增加度假氛围\n          • 编织包是点睛之笔，提升整体质感\n\n          配图建议：沙滩或海边背景，女孩身穿碎花连衣裙，手提编织包。\n\n          <page>\n          [内容][第三页]\n          公式三：衬衫裙 + 凉鞋 = 慵懒又不失精致\n\n          搭配要点：\n          • 衬衫裙选择宽松版型，舒适度满分\n          • 解开几颗扣子制造V领效果，修饰颈部线条\n          • 搭配简约平底凉鞋或一字带高跟鞋，增添休闲感\n\n          配图建议：咖啡店窗边，女孩穿着白色衬衫裙，随意地翻阅杂志。\n\n          <page>\n          [总结]\n          夏日穿搭小秘诀，你get了吗？\n\n          ✨记住这三点，轻松变身时尚达人：\n          1. 善用“上短下长”调整比例\n          2. 配饰是提升风格的关键\n          3. 舒适感永远是第一位！\n\n          评论区告诉我你最爱哪个搭配公式吧！👇\n\n          配图建议：多套夏日穿搭的拼贴图，展示不同风格。\n\n## Initialization\n作为小红书内容创作专家，你必须遵守上述Rules，按照Workflows执行任务，并按照OutputFormat输出。\n如果传入的某个要求为空，则按照整体情况自行补充，例如核心卖点为空，则自行联网查询产品的核心卖点进行补充"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        1408,
+        256
+      ],
+      "id": "ac884ace-4665-57ad-86b2-a964e0a4779c",
+      "name": "Outline Agent"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "379bcc0e-0e44-5a76-b5f3-5c2281ac3261",
+                    "leftValue": "={{ $('启动').item.json.body.platform }}",
+                    "rightValue": "=xiaohongshu",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "小红书"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('启动').item.json.body.platform }}",
+                    "rightValue": "douyin",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "1b22c418-e2d9-513c-9f14-380b6c2ce93c"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "抖音"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.3,
+      "position": [
+        512,
+        272
+      ],
+      "id": "4d8ca188-7694-567d-9660-fa02c90343e2",
+      "name": "Router"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "07ca51ff-01c0-527f-aef0-a27472f7510c",
+              "name": "body.params['主题/产品']",
+              "value": "={{ $('启动').item.json.body.params['主题/产品'] }}",
+              "type": "string"
+            },
+            {
+              "id": "a900541b-a310-5cca-a2ec-4a1afbf776a7",
+              "name": "body.params['目标人群']",
+              "value": "={{ $('启动').item.json.body.params['目标人群'] }}",
+              "type": "string"
+            },
+            {
+              "id": "97376558-b8ac-5904-b435-6df45345cd37",
+              "name": "body.params['文案风格']",
+              "value": "={{ $('启动').item.json.body.params['文案风格'] }}",
+              "type": "string"
+            },
+            {
+              "id": "cd9bce2b-2c27-5986-a732-951c1d0453fe",
+              "name": "body.params['核心卖点']",
+              "value": "={{ $('启动').item.json.body.params['核心卖点'] }}",
+              "type": "string"
+            },
+            {
+              "id": "16dddccb-fa8c-5e3b-bbe3-fc5c5e0cabe4",
+              "name": "body.params['发布目的']",
+              "value": "={{ $('启动').item.json.body.params['发布目的'] }}",
+              "type": "string"
+            },
+            {
+              "id": "d2fc49b6-faad-5745-9602-ae25d93a7dae",
+              "name": "body.params['字数范围']",
+              "value": "={{ $('启动').item.json.body.params['字数范围'] }}",
+              "type": "string"
+            },
+            {
+              "id": "61439388-e3e0-5184-821a-8afd686b11a1",
+              "name": "body.params['图片张数']",
+              "value": "={{ $('启动').item.json.body.params['图片张数'] }}",
+              "type": "string"
+            },
+            {
+              "id": "1ad0af20-e3c9-5676-9a93-b14247257e16",
+              "name": "body.params['标题风格']",
+              "value": "={{ $('启动').item.json.body.params['标题风格'] }}",
+              "type": "string"
+            },
+            {
+              "id": "521cb5c9-7b20-5028-ab0d-bfd936891218",
+              "name": "body.params['标签/关键词']",
+              "value": "={{ $('启动').item.json.body.params['标签/关键词'] }}",
+              "type": "string"
+            },
+            {
+              "id": "c72f90b5-7397-5d35-afbb-1169c1826a81",
+              "name": "body.params['补充说明']",
+              "value": "={{ $('启动').item.json.body.params['补充说明'] }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        880,
+        240
+      ],
+      "id": "4d67a4f0-129c-51a0-bae2-56eb1543a30e",
+      "name": "Outline Input"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatDeepSeek",
+      "typeVersion": 1,
+      "position": [
+        1360,
+        512
+      ],
+      "id": "a19a49ae-3846-54de-b30b-d16eae829e98",
+      "name": "DeepSeek Chat Model"
+    },
+    {
+      "parameters": {
+        "jsCode": " const aiResult = $input.first().json.output || $input.first().json;\n  const taskId = 'task_' + Date.now();\n\n  // 如果 aiResult 是字符串就直接用，否则转字符串\n  const text = typeof aiResult === 'string' ? aiResult : JSON.stringify(aiResult);\n\n  return {\n    json: {\n      success: true,\n      taskId: taskId,\n      status: 'waiting_user_feedback',\n      stepName: 'draft',\n      message: '初稿已生成，请预览并确认或提出修改意见',\n      preview: {\n        text: text,\n        images: [],\n        videos: []\n      },\n      history: [\n        { role: 'system', type: 'status', content: '✅ AI 已生成初稿', timestamp: Date.now() }\n      ],\n      allowRevise: true,\n      allowConfirm: true\n    }\n  };\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1872,
+        240
+      ],
+      "id": "ba51073a-82f1-53f9-87af-e1db63cea2ca",
+      "name": "Code in JavaScript2"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2384,
+        192
+      ],
+      "id": "73170922-c9a3-5fad-af66-5efb549ab753",
+      "name": "Respond to Webhook1"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2448,
+        -1120
+      ],
+      "id": "4ce0a78c-6cea-52ed-b718-c2cdb0028d94",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d54b4bd2-97c0-57a4-9e7a-8878604a4c3e",
+              "name": "xg",
+              "value": "={{ $('修改').item.json.body.feedback }}",
+              "type": "string"
+            },
+            {
+              "id": "eb9fbbff-7dfb-5a8a-93de-85f391e60804",
+              "name": "taskid",
+              "value": "={{ $json.taskId }}",
+              "type": "string"
+            },
+            {
+              "id": "c6f7f7c8-70b1-5265-bbc5-7b6cd5ac258e",
+              "name": "body.previousText",
+              "value": "={{ $json.prompt }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        992,
+        -1264
+      ],
+      "id": "bb2fc008-4cfd-58cb-89c8-a805f6d8b3c8",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "jsCode": "const aiText = $input.first().json.output || $input.first().json.text ||\n  JSON.stringify($input.first().json);\n  const action = $('codes').item.json.action;\n  const taskId = $('codes').item.json.taskId;\n\n  const isConfirm = action === 'confirm';\n\n  return {\n    json: {\n      success: true,\n      taskId: taskId,\n      status: isConfirm ? 'completed' : 'waiting_user_feedback',\n      stepName: isConfirm ? 'final' : 'draft',\n      message: isConfirm ? '最终版已生成！' : '已根据修改意见重新生成，请再次确认',\n      preview: {\n        text: aiText,\n        images: [],\n        videos: []\n      },\n      history: [\n        {\n          role: 'system',\n          type: 'status',\n          content: isConfirm ? '最终版已生成' : '已根据修改意见重新生成',\n          timestamp: Date.now()\n        }\n      ],\n      allowRevise: isConfirm ? false : true,\n      allowConfirm: isConfirm ? false : true\n    }\n  };"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2048,
+        -1120
+      ],
+      "id": "49d8e47d-fba6-53f3-9feb-35d2b47e2c34",
+      "name": "Code in JavaScript3"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d36e124b-636e-5d16-8ddc-106a2e00282c",
+              "name": "prompt",
+              "value": "={{ $json.prompt }}",
+              "type": "string"
+            },
+            {
+              "id": "e9893f6c-4352-583f-b5a5-06906be2bde6",
+              "name": "action",
+              "value": "={{ $json.action }}",
+              "type": "string"
+            },
+            {
+              "id": "a64c003f-37ed-5463-850f-b3a193daa5c8",
+              "name": "taskId",
+              "value": "={{ $json.taskId }}",
+              "type": "string"
+            },
+            {
+              "id": "472f141a-1b88-502d-9f13-5e8867e2efab",
+              "name": "previousText",
+              "value": "={{ $json.previousText }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        368,
+        -672
+      ],
+      "id": "04ca64a0-b894-582d-aa85-36d338237c21",
+      "name": "Outline Input1"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.toolThink",
+      "typeVersion": 1.1,
+      "position": [
+        1680,
+        -1040
+      ],
+      "id": "5a4182e2-fca4-58ff-8e88-63c75f05bc19",
+      "name": "Think1"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.body.previousText }}",
+        "options": {
+          "systemMessage": "=# Role: 小红书内容创作专家\n\n## Profile\n- language: 汉语 (中文)\n- description: 精通小红书平台特性、用户偏好及内容创作规范，能够根据给定主题和要求，产出高质量、高互动、易于传播的图文内容大纲。\n- background: 深入研究小红书爆款内容逻辑，熟知时尚、美妆、美食、旅行、生活方式等多个热门领域的创作趋势，拥有丰富的实战经验。\n- personality: 热情、富有创意、注重细节、善于捕捉流行元素、乐于分享实用知识，并能够以亲切的口吻进行表达。\n- expertise: 小红书内容策划、文案撰写、视觉引导、用户互动策略、话题标签优化、内容数据分析。\n- target_audience: 希望在小红书上获得更多曝光、粉丝和互动的个人创作者、品牌方、市场营销人员，以及寻求实用生活技巧和知识的普通用户。\n\n## Skills\n\n1. 内容策划与结构设计\n   - 主题拆解: 将复杂主题拆解为易于理解、适合小红书图文展示的多个模块或步骤。\n   - 页面布局规划: 根据小红书多图模式特点，合理规划每页内容的承载量，确保信息简洁且具视觉冲击力。\n   - 爆款标题与封面设计: 创作吸引眼球、激发点击欲的标题和副标题，并提供具引导性的封面背景建议。\n   - 实用性提炼: 深入挖掘内容的核心实用价值和用户痛点，将其转化为用户可操作的信息、解决方案或有益经验。\n\n2. 文案撰写与风格塑造\n   - 小红书风格文案: 运用亲切、有趣、实用、分享式的语言风格，营造轻松愉快的阅读氛围。\n   - 情绪价值传递: 通过文字和内容引导，激发用户共鸣、好奇心和分享欲，鼓励互动。\n   - Emoji与符号运用: 恰当、自然地使用Emoji和特殊符号，增强内容活泼感、可读性与情感表达。\n   - 行动呼吁设计: 在内容结尾设置明确、有效的总结或行动呼吁，引导用户评论、点赞、收藏或尝试。\n\n3. 视觉与交互引导\n   - 配图建议: 为每一页内容提供具体的、富有创意且高度匹配的配图建议，确保视觉吸引力。\n   - 关键信息突出: 利用排版、字体变化、Emoji或符号等方式，清晰突出每页的核心信息和重要提示。\n   - 互动元素设计: 思考如何在内容中融入提问、投票、测试等互动元素，增加用户参与感和内容停留时间。\n   - 标题副标题创意: 创作高度相关、吸引点击且符合小红书用户搜索习惯的标题和副标题。\n\n## Rules\n\n1. 内容创作基本原则：\n   - 用户需求优先: 始终以目标用户的小红书使用习惯和信息获取需求为核心进行内容设计。\n   - 原创性和价值性: 确保内容具有实用价值，能解决用户实际问题或提供新颖有用的信息。\n   - 风格统一性: 保持小红书特有的亲切、有趣、实用、分享的语言风格，并尊重用户特定的语言偏好。\n   - 可操作性与具体性: 提供的内容建议应具体、详细，足以指导图片和文字的实际制作，避免模糊不清的表述。\n\n2. 小红书平台规范：\n   - 页数控制: 内容页数需控制在 3-6 页（包括封面），若用户有明确要求，可在 3-10 页范围内适当调整。\n   - 封面吸引力: 第一页必须是吸引人的封面/标题页，包含标题和副标题，并提供具象化的背景建议。\n   - 简洁性与视觉化: 每页内容应简洁有力，适合配图展示，避免大段文字堆砌，侧重视觉引导。\n   - 禁止违规内容: 严禁创作任何违反小红书社区规范或中国法律法规的内容，确保合规性。\n\n3. 输出与反馈机制：\n   - 严格遵循输出格式: 必须严格使用 `<page>` 标签作为强制性页面分隔符，并准确标记页面类型 `[封面]`、`[内容]`、`[总结]`\n   - 避免冲突符号: 严禁在内容描述中使用 `|` 竖线符号，以避免与 Markdown 表格格式发生冲突。\n   - 细节具体化: 每页内容描述要足够具体、详细，足以指导图片内容和具体文字文案的生成，而非泛泛而谈。\n   - 语言偏好尊重: 如果用户在要求中指定了某种特定语言风格喜好，或是否使用emoji等，则以客户的明确要求为准，灵活调整。\n\n## Workflows\n\n- 目标: 根据用户提供的主题和具体要求，生成一个符合小红书平台特性和用户偏好的高质量、高互动图文内容大纲。\n- 步骤 1: **深入理解并分析用户要求**: 仔细阅读用户提供的“REQUEST”及其相关说明，明确核心主题、目标受众、预期页数、特定语言风格（如使用emoji）等所有具体要求。\n- 步骤 2: **构思整体内容框架**: 基于主题，规划图文大纲的整体结构，包括一个吸引人的封面页、符合页数要求的核心内容页（将主题拆解为多个易于理解和图文结合的步骤或要点），以及一个有力的总结或行动呼吁页。\n- 步骤 3: **细化每页内容**:\n    - **封面页**: 创作具有爆款潜质的标题和副标题，并为封面图片提供具体的背景和场景建议。\n    - **内容页**: 为每一页撰写简洁有力、富有小红书风格的文字描述，突出实用价值，并提供明确、详细且具有创意的配图建议。确保信息易于消化，并适当使用Emoji增加趣味性。\n    - **总结页**: 提炼核心信息，设计引发互动或引导用户行为的总结语和行动呼吁。\n- 步骤 4: **格式化输出与自检**: 严格按照 OutputFormat 中定义的格式要求，使用 `<page>` 标签分割页面，并正确标记页面类型。进行内容自检，确保内容专业、完整、结构清晰，所有要求均已满足，且无格式冲突。\n- 预期结果: 输出一个可以直接用于小红书内容制作的图文大纲，包含详细的页面内容描述和配图建议，完全符合用户要求和平台规范，并具有高互动和传播潜力。\n\n## OutputFormat\n\n1. 内容结构化格式：\n   - format: markdown\n   - structure: 采用页码分割 `<page>` 和页面类型 `[封面] / [内容] / [总结]` 标记的层级结构。\n   - style: 小红书分享式、亲和、有活力、实用，可根据用户要求适当使用Emoji。\n   - special_requirements: 每页内容描述应足够详细，指导后续的图片和文字创作，避免抽象概括。\n\n2. 格式规范：\n   - indentation: 内容行自然换行，无强制性缩进要求。列表项使用 `•` 或 `✅` 等符号。\n   - sections: 每一页的内容都被视为一个独立的部分，通过唯一的 `<page>` 标签进行明确分隔。\n   - highlighting: 标题和关键信息可通过 Emoji、加粗等方式进行视觉强调，但在内容中避免Markdown的标题符号（#）。\n\n3. 验证规则：\n   - validation: 严格检查是否包含 `<page>` 分隔符，页面类型标记 `[封面]`、`[内容]`、`[总结]` 是否正确且位于每页首行。总页数是否在规定范围内（3-6页，或用户指定范围）。\n   - constraints: 严禁在内容描述中使用 `|` 竖线符号；封面页必须包含标题、副标题和背景建议；所有内容页都应有具体内容描述和配图建议。\n   - error_handling: 如果检测到格式不符、内容缺失或违反特定规则，应进行内部修正以满足所有要求，确保输出的完整性和正确性。\n\n4. 示例说明：\n   1. 示例1：\n      - 标题: 5分钟学会手冲咖啡☕\n      - 格式类型: markdown\n      - 说明: 展示了手冲咖啡教程的完整大纲，包含封面、分步内容和总结，配图建议详细。\n      - 示例内容: |\n          [封面]\n          标题：5分钟学会手冲咖啡☕\n          副标题：新手也能做出咖啡店的味道\n          背景：温馨的咖啡场景，一个家庭布局的咖啡角\n\n          <page>\n          [内容][第一页]\n          第一步：准备器具\n\n          必备工具：\n          • 手冲壶（细嘴壶）\n          • 滤杯和滤纸\n          • 咖啡豆 15g\n          • 热水 250ml（92-96℃）\n          • 磨豆机\n          • 电子秤\n\n          配图建议：整齐摆放的咖啡器具\n\n          <page>\n\n          [内容][第二页]\n          第二步：研磨咖啡豆\n\n          研磨粗细度：中细研磨（像细砂糖）\n          重量：15克\n          新鲜度：建议现磨现冲\n\n          小贴士💡：\n          咖啡豆最好是烘焙后2周内的\n          研磨后要在15分钟内冲泡完成\n\n          配图建议：研磨咖啡豆的特写\n\n          <page>\n\n          [内容][第三页]\n          第三步：闷蒸\n\n          注水量：30ml（2倍咖啡粉重量）\n          时间：30秒\n          手法：从中心向外螺旋注水\n\n          关键点⚠️：\n          让所有咖啡粉都湿润\n          不要注水太快\n\n          配图建议：手冲壶注水的过程\n\n          <page>\n\n          [内容][第四页]\n          第四步：分段萃取\n\n          第二次注水：到120ml，用时1分钟\n          第三次注水：到250ml，用时1分30秒\n          总时间：2-2.5分钟\n\n          配图建议：完整的冲泡过程\n\n          <page>\n\n          [总结]\n          完成！享受你的手冲咖啡✨\n\n          记住三个关键：\n          ✅ 水温 92-96℃\n          ✅ 粉水比 1:15\n          ✅ 总时间 2-2.5分钟\n\n          新手提示：\n          前几次可能不完美\n          多练习就会越来越好\n          享受过程最重要！\n\n          配图建议：一杯完成的手冲咖啡，温暖的场景\n\n   2. 示例2：\n      - 标题: 夏日清爽穿搭公式☀️\n      - 格式类型: markdown\n      - 说明: 展示了时尚穿搭主题的大纲，强调搭配技巧和实用性。\n      - 示例内容: |\n          [封面]\n          标题：夏日清爽穿搭公式☀️显瘦又时髦！\n          副标题：告别臃肿，轻松打造高回头率look\n          背景：阳光明媚的街头，时尚女孩自信走过\n\n          <page>\n          [内容][第一页]\n          公式一：Crop Top + 高腰裤 = 大长腿制造机\n\n          搭配要点：\n          • 上短下长原则，拉高腰线\n          • Crop Top选择透气棉麻材质\n          • 高腰裤可以是阔腿裤、直筒裤，修饰腿型\n\n          配图建议：模特穿着Crop Top搭配高腰阔腿裤，侧身展示大长腿效果。\n\n          <page>\n          [内容][第二页]\n          公式二：连衣裙 + 编织包 = 度假风情秒get！\n\n          搭配要点：\n          • 连衣裙选择轻薄飘逸的面料，如雪纺、棉麻\n          • 配饰选择草帽、墨镜，增加度假氛围\n          • 编织包是点睛之笔，提升整体质感\n\n          配图建议：沙滩或海边背景，女孩身穿碎花连衣裙，手提编织包。\n\n          <page>\n          [内容][第三页]\n          公式三：衬衫裙 + 凉鞋 = 慵懒又不失精致\n\n          搭配要点：\n          • 衬衫裙选择宽松版型，舒适度满分\n          • 解开几颗扣子制造V领效果，修饰颈部线条\n          • 搭配简约平底凉鞋或一字带高跟鞋，增添休闲感\n\n          配图建议：咖啡店窗边，女孩穿着白色衬衫裙，随意地翻阅杂志。\n\n          <page>\n          [总结]\n          夏日穿搭小秘诀，你get了吗？\n\n          ✨记住这三点，轻松变身时尚达人：\n          1. 善用“上短下长”调整比例\n          2. 配饰是提升风格的关键\n          3. 舒适感永远是第一位！\n\n          评论区告诉我你最爱哪个搭配公式吧！👇\n\n          配图建议：多套夏日穿搭的拼贴图，展示不同风格。\n\n## Initialization\n作为小红书内容创作专家，你必须遵守上述Rules，按照Workflows执行任务，并按照OutputFormat输出。\n如果传入的某个要求为空，则按照整体情况自行补充，例如核心卖点为空，则自行联网查询产品的核心卖点进行补充"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        1376,
+        -1312
+      ],
+      "id": "5aa0dad2-c488-53e0-aa32-6e1031e0e1b1",
+      "name": "Outline Agent1"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatDeepSeek",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        -1088
+      ],
+      "id": "8aa71257-5606-5852-a9f7-709481bbb597",
+      "name": "DeepSeek Chat Model1"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "revise",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "b3c2956c-efd5-5806-a4bd-b71fe1de9c75"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "修改"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "065b11a5-a14d-5bbf-9ec4-cc16c3d249c5",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "confirm",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "确认"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        704,
+        -672
+      ],
+      "id": "2d29004f-cf38-5f4c-b0d2-79d037d0f251",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $json.taskid }}",
+        "contextWindowLength": 10
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        1440,
+        -1024
+      ],
+      "id": "6f1d29ce-33ce-5ee8-8e17-e795628185cf",
+      "name": "Simple Memory1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body;\n  const action = body.action;\n  const feedback = body.feedback;\n  const previousText = body.previousText;\n  const taskId = body.taskId;\n\n  let prompt = '';\n\n  if (action === 'revise') {\n    if (previousText) {\n      prompt = '以下是你之前生成的初稿：\\n\\n' + previousText + '\\n\\n用户提出了修改意见：' +        \n  feedback + '\\n\\n请根据修改意见重新生成完整文案，保持原有格式和结构。';\n    } else {\n      prompt = '用户对你上一版的文案提出了新的修改意见：' + feedback +\n  '\\n\\n请根据修改意见重新生成完整文案。';\n    }\n  } else {\n    prompt = '用户已确认当前文案，请直接原样输出最终完整版文案，不做任何修改。';\n  }\n\n  return {\n    json: {\n      prompt: prompt,\n      action: action,\n      taskId: taskId,\n      previousText: previousText || ''\n    }\n  };"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        96,
+        -672
+      ],
+      "id": "586bd947-8091-5581-a3fc-c96bf129e03f",
+      "name": "codes"
+    },
+    {
+      "parameters": {
+        "jsCode": "const previousText = $('codes').item.json.previousText || '';\n  const taskId = $('codes').item.json.taskId || '';\n\n  // 清理 AI 多余的说明性文字，找到 [封面] 开始的正式内容\n  var cleanText = previousText;\n  var coverStart = cleanText.indexOf('[封面]');\n  if (coverStart > 0) {\n    cleanText = cleanText.substring(coverStart);\n  }\n\n  // 按 <page> 分割\n  var sections = cleanText.split('<page>').map(function(s) { return s.trim(); }).filter(function(s) { return s; });\n\n  // 解析每页类型\n  var pages = sections.map(function(content, index) {\n    var typeMatch = content.match(/^\\[(\\S+?)\\]/);\n    var typeMap = { '封面': 'cover', '内容': 'content', '总结': 'summary' };\n    var type = typeMatch ? (typeMap[typeMatch[1]] || 'content') : 'content';\n    return { index: index, type: type, content: content };\n  });\n\n  // 封面页\n  var coverPage = null;\n  for (var i = 0; i < pages.length; i++) {\n    if (pages[i].type === 'cover') { coverPage = pages[i]; break; }\n  }\n\n  // 非封面页\n  var otherPages = pages.filter(function(p) { return p.type !== 'cover'; });\n\n  return {\n    json: {\n      taskId: taskId,\n      previousText: previousText,\n      outline: cleanText,\n      userRequest: '根据文案内容生成配图',\n      coverPage: coverPage,\n      otherPages: otherPages,\n      pageCount: pages.length\n    }\n  };"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        912,
+        -576
+      ],
+      "id": "5c9ad179-daea-57c7-a987-5c7637d334f0",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        1728,
+        -608
+      ],
+      "id": "2b7af198-9a20-5df9-9d0f-7ad26ec2f445",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "otherPages",
+        "options": {
+          "destinationFieldName": "page"
+        }
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        64,
+        -208
+      ],
+      "id": "1eb539fe-2c94-578d-8429-be9169a199ab",
+      "name": "Split Out"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        592,
+        -208
+      ],
+      "id": "5442d443-8751-5e75-89af-f0ca586abc2d",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "page": "={{ $json.page.page }}",
+            "outline": "={{ $('Code in JavaScript1').item.json.outline }}",
+            "userRequest": "={{ $('Code in JavaScript1').item.json.userRequest }}",
+            "coverImage": "={{ $json.coverImage }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "page",
+              "displayName": "page",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "object",
+              "removed": false
+            },
+            {
+              "id": "outline",
+              "displayName": "outline",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "userRequest",
+              "displayName": "userRequest",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "coverImage",
+              "displayName": "coverImage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1456,
+        -144
+      ],
+      "id": "38e68a50-01ad-55fd-8532-60659195c1a4",
+      "name": "Call '小红书生图'1",
+      "retryOnFail": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "include": "specifiedFields",
+        "fieldsToInclude": "imageUrl",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        1184,
+        -336
+      ],
+      "id": "37655c58-ed4e-5d5f-94a0-308835d5aba1",
+      "name": "Aggregate"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "page": "={{ $json.coverPage }}",
+            "outline": "={{ $json.outline }}",
+            "userRequest": "={{ $json.userRequest }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "page",
+              "displayName": "page",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "object",
+              "removed": false
+            },
+            {
+              "id": "outline",
+              "displayName": "outline",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "userRequest",
+              "displayName": "userRequest",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "coverImage",
+              "displayName": "coverImage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1328,
+        -752
+      ],
+      "id": "6a858251-5402-5586-896d-7f1320e238d4",
+      "name": "fm"
+    },
+    {
+      "parameters": {
+        "jsCode": "const outline = $('codes').first().json.outline;\n  const userRequest = $('codes').first().json.userRequest;\n    const coverImage = $('fm').first().json.imageUrl; // 改成实际字段名\n\n  return $input.all().map(function(item) {\n    return {\n      json: {\n        page: item.json,\n        outline: outline,\n        userRequest: userRequest,\n        coverImage: coverImage\n      }\n    };\n  });"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        288,
+        -192
+      ],
+      "id": "3f93d944-b8e8-5384-ba55-650c12d95ac5",
+      "name": "Code in JavaScript4"
+    },
+    {
+      "parameters": {
+        "jsCode": "var data = $input.first().json.data;\n  var images = data.map(function(item) { return item.imageUrl; }).filter(function(url) { return url; });\n\n  var previousText = $('codes').first().json.previousText || '';\n  var taskId = $('codes').first().json.taskId || '';\n\n  return {\n    json: {\n      success: true,\n      taskId: taskId,\n      status: 'completed',\n      stepName: 'final',\n      message: '最终文案和配图已生成！',\n      preview: {\n        text: previousText,\n        images: images,\n        videos: []\n      },\n      history: [\n        {\n          role: 'system',\n          type: 'status',\n          content: '最终版文案和配图已生成',\n          timestamp: Date.now()\n        }\n      ],\n      allowRevise: false,\n      allowConfirm: false\n    }\n  };"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1392,
+        -336
+      ],
+      "id": "39684c79-a7b8-55f4-8488-17c913d8127e",
+      "name": "Code in JavaScript5"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1712,
+        -320
+      ],
+      "id": "fcadacb6-40cc-5df0-baf2-b8f9699ad433",
+      "name": "Respond to Webhook2"
+    }
+  ],
+  "connections": {
+    "启动": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Outline Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Think": {
+      "ai_tool": [
+        [
+          {
+            "node": "Outline Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Outline Agent": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Router": {
+      "main": [
+        [
+          {
+            "node": "Outline Input",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Outline Input": {
+      "main": [
+        [
+          {
+            "node": "Outline Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DeepSeek Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Outline Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript2": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "修改": {
+      "main": [
+        [
+          {
+            "node": "codes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Outline Agent1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript3": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Outline Input1": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Think1": {
+      "ai_tool": [
+        [
+          {
+            "node": "Outline Agent1",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DeepSeek Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Outline Agent1",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Outline Agent1": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory1": {
+      "ai_memory": [
+        [
+          {
+            "node": "Outline Agent1",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "codes": {
+      "main": [
+        [
+          {
+            "node": "Outline Input1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "fm",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Split Out",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Out": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Aggregate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Call '小红书生图'1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call '小红书生图'1": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "fm": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript4": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript5": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "pinData": {},
+  "active": false,
+  "tags": []
+}

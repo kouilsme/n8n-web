@@ -1,0 +1,663 @@
+# 工作流接口参考
+
+> 下列请求是后端与 n8n 的接口约定，不是浏览器直连地址。示例路径仅作说明，以实际工作流为准。鉴权和配置见[部署指南](deployment-auth-platform.md)。
+
+## 1. 项目概述
+
+WorkflowStudio 是一个 **AI 内容生成工作台**，支持：
+
+- **小红书**：图文文案生成 → 用户确认/修改 → 重新生成图片
+- **抖音**：分镜脚本生成 → 逐帧图片审核 → 视频合成 → 视频审核
+
+两个平台的 n8n Webhook **完全独立**，互不干扰。前端使用异步轮询模式，所有接口立即返回，结果通过 `STATUS_QUERY_URL` 轮询获取。
+
+### 技术栈
+
+| 层级 | 技术 |
+|------|------|
+| 前端 | React 18 + Vite + Tailwind CSS |
+| 后端 | Express + PostgreSQL + n8n |
+| 部署 | Docker (Nginx) + GitHub Actions |
+
+### 可选：参考图片上传
+
+小红书和抖音表单现在都支持上传 1-3 张参考图片。前端会先调用后端上传接口，将图片保存为静态资源，再把以下字段一起传给 n8n：
+
+- 参考图片URL：第一张参考图的绝对 URL
+- 参考图片URLs：全部参考图 URL 数组
+- 参考图片详情：包含 url、name、type、size 的对象数组
+
+> 重要：PUBLIC_BASE_URL 必须配置成外网可访问域名，例如 https://studio.example.com。如果返回的是 localhost 或内网地址，外部 AI 服务将无法读取参考图。
+
+---
+
+## 2. 异步通信架构
+
+**所有接口均为"触发即返回"模式**：前端调用接口后，n8n 立即返回确认（不等待 AI 处理完成），前端随后通过轮询 `STATUS_QUERY_URL` 获取最新状态。
+
+```
+后端代理                          n8n
+ │                                 │
+ │── POST example-xhs-start ──────→│ 立即返回 { taskId }
+ │                                 │（后台开始 AI 处理）
+ │── GET  example-xhs-status ─────→│ 返回 { status: "processing" }
+ │── GET  example-xhs-status ─────→│ 返回 { status: "waiting_user_feedback", preview: {...} }
+ │── POST example-xhs-action ─────→│ 立即返回 { success: true }
+ │                                 │（后台继续处理）
+ │── GET  example-xhs-status ─────→│ 返回 { status: "completed", preview: {...} }
+```
+
+**轮询规则**：
+- 间隔：每 **3 秒** 一次
+- 超时：连续生成 **15 分钟**后停止并提示用户；正常收到待确认/待审核状态时重置计时
+- 网络重试：临时断网、超时、HTTP 408/429/5xx 最多连续重试 4 次，按 6/12/24/30 秒退避；成功后重置
+- 停止：取消正在进行的状态请求，忽略停止后返回的结果
+- 历史同步：任务保存先更新本地列表，服务端历史在挂载时及之后每 30 秒同步，避免每次轮询都重复拉取
+- 终态：`completed` 或 `failed` 时停止轮询
+
+---
+
+## 3. 小红书 Webhook 对接
+
+小红书流程：`提交` → `AI处理` → `待确认` → `确认/修改` → `完成` → （可选）`重新生成图片`
+
+需要在 n8n 中创建 **4 个 Workflow**：
+
+---
+
+### 3.1 启动工作流
+
+**方法**: `POST`
+**示例路径**: `/webhook/example-xhs-start`
+
+**后端请求体**:
+```json
+{
+  "platform": "xiaohongshu",
+  "sessionId": "uuid-v4-字符串",
+  "params": {
+    "主题/产品": "夏季防晒霜",
+    "目标人群": "25-35岁都市女性",
+    "文案风格": "种草分享",
+    "核心卖点": "SPF50+ PA++++\n轻薄不油腻",
+    "发布目的": "产品推广",
+    "字数范围": "300-500字",
+    "图片张数": "3",
+    "图片风格": "清新自然",
+    "标题风格": "疑问式",
+    "标签/关键词": "防晒, 夏季好物",
+    "补充说明": ""
+  }
+}
+```
+
+**params 字段说明**:
+
+| 字段名 | 必填 | 可选值 |
+|--------|------|--------|
+| 主题/产品 | 是 | 自由文本 |
+| 目标人群 | 是 | 自由文本 |
+| 文案风格 | 是 | 种草分享/干货教程/真实测评/情感共鸣/对比评测/开箱体验/日常分享/攻略指南 |
+| 核心卖点 | 是 | 自由文本，多条换行分隔 |
+| 发布目的 | 否 | 品牌种草/产品推广/涨粉引流/分享记录/知识科普/活动宣传 |
+| 字数范围 | 否 | 100-200字/200-300字/300-500字/500-800字/800字以上 |
+| 图片张数 | 否 | 1/2/3/4/6/9 |
+| 图片风格 | 否 | 清新自然/高级质感/可爱少女/简约大气/复古文艺/科技感/INS风/日系 |
+| 标题风格 | 否 | 疑问式/数字式/感叹式/对比式/悬念式/痛点式 |
+| 标签/关键词 | 否 | 逗号分隔 |
+| 补充说明 | 否 | 自由文本 |
+
+**n8n 需要立即返回**:
+```json
+{
+  "success": true,
+  "taskId": "xhs_1234567890_abc",
+  "status": "processing",
+  "message": "工作流已启动，正在生成内容..."
+}
+```
+
+> n8n 返回后，在后台继续调用 AI 生成文案，生成完成后将结果和 `status="waiting_user_feedback"` 写入数据库。
+
+---
+
+### 3.2 查询状态
+
+**方法**: `GET`
+**示例路径**: `/webhook/example-xhs-status`
+**后端请求**: `GET /webhook/example-xhs-status?taskId=xhs_1234567890_abc`
+
+**处理中时返回**:
+```json
+{
+  "success": true,
+  "taskId": "xhs_1234567890_abc",
+  "status": "processing",
+  "stepName": "generating",
+  "message": "正在调用 AI 生成文案...",
+  "preview": null,
+  "history": [],
+  "allowRevise": false,
+  "allowConfirm": false
+}
+```
+
+**初稿完成、等待确认时返回**:
+```json
+{
+  "success": true,
+  "taskId": "xhs_1234567890_abc",
+  "status": "waiting_user_feedback",
+  "stepName": "draft",
+  "message": "初稿已生成，请确认或提出修改意见",
+  "preview": {
+    "text": "✨ 夏日防晒必备 | 真实用后分享 ✨\n\n...(文案全文)",
+    "images": [
+      "https://your-cdn.com/img1.jpg",
+      "https://your-cdn.com/img2.jpg"
+    ],
+    "videos": []
+  },
+  "history": [
+    { "role": "system", "type": "status", "content": "✅ 工作流已启动", "timestamp": 1700000000000 },
+    { "role": "system", "type": "status", "content": "📝 AI 正在生成文案...", "timestamp": 1700000003000 }
+  ],
+  "allowRevise": true,
+  "allowConfirm": true
+}
+```
+
+**最终完成时返回**:
+```json
+{
+  "success": true,
+  "taskId": "xhs_1234567890_abc",
+  "status": "completed",
+  "stepName": "final",
+  "message": "内容生成完成！",
+  "preview": {
+    "text": "✨ 最终版文案 ✨\n...",
+    "images": ["https://your-cdn.com/final1.jpg"],
+    "videos": []
+  },
+  "allowRevise": false,
+  "allowConfirm": false
+}
+```
+
+**失败时返回**:
+```json
+{
+  "success": false,
+  "taskId": "xhs_1234567890_abc",
+  "status": "failed",
+  "message": "AI 调用失败，请重试"
+}
+```
+
+---
+
+### 3.3 用户操作（确认/修改）
+
+**方法**: `POST`
+**示例路径**: `/webhook/example-xhs-action`
+
+**提交修改意见**:
+```json
+{
+  "taskId": "xhs_1234567890_abc",
+  "action": "revise",
+  "feedback": "标题改为数字式，增加更多emoji，文案更活泼",
+  "previousText": "（第一次修改时携带初稿文案，之后修改此字段为空字符串）"
+}
+```
+
+> `previousText` 字段说明：首次调用 `revise` 时前端会携带当前预览文案，供 n8n 中的 AI 参考原稿进行修改；第二次及以后修改时此字段为空字符串 `""`，n8n 可直接从数据库读取最新版本。
+
+**确认稿件**:
+```json
+{
+  "taskId": "xhs_1234567890_abc",
+  "action": "confirm",
+  "feedback": "",
+  "previousText": "（已确认的文案全文，供后续生成图片使用）"
+}
+```
+
+**n8n 立即返回**:
+```json
+{
+  "success": true,
+  "status": "processing",
+  "message": "修改意见已接收，正在重新生成..."
+}
+```
+
+---
+
+### 3.4 重新生成图片（仅小红书）
+
+文案已确认后，用户可点击"重新生成图片"触发此接口，**不重新生成文案**。
+
+**方法**: `POST`
+**示例路径**: `/webhook/example-xhs-action`
+
+**后端请求体**:
+```json
+{
+  "taskId": "xhs_1234567890_abc",
+  "confirmedText": "已确认的文案全文，供图片生成参考"
+}
+```
+
+**n8n 立即返回**:
+```json
+{
+  "success": true,
+  "status": "processing",
+  "message": "正在重新生成图片..."
+}
+```
+
+> n8n 后台调用图片生成 API，完成后将新图片 URL 更新到数据库，`status` 改回 `completed`。前端通过轮询获取新图片。
+
+---
+
+## 4. 抖音 Webhook 对接
+
+抖音流程：`提交` → `AI处理` → `稿件待确认` → `逐帧图片生成` → `逐帧审核` → `触发视频生成` → `视频审核` → `完成`
+
+需要在 n8n 中创建 **6 个 Workflow**：
+
+---
+
+### 4.1 启动工作流
+
+**方法**: `POST`
+**示例路径**: `/webhook/example-video-start`
+
+**后端请求体**:
+```json
+{
+  "platform": "douyin",
+  "sessionId": "uuid-v4-字符串",
+  "params": {
+    "主题/产品": "智能手表",
+    "目标人群": "18-30岁科技爱好者",
+    "视频时长": "60秒",
+    "脚本风格": "专业讲解",
+    "视频类型（口播/混剪/剧情）": "口播",
+    "分镜数量": "4-6个",
+    "核心卖点": "续航7天\n心率监测\n防水50米",
+    "画面风格": "明亮清新",
+    "BGM 风格": "轻快活泼",
+    "CTA/行动引导": "点击购物车即可购买",
+    "补充说明": ""
+  }
+}
+```
+
+**params 字段说明**:
+
+| 字段名 | 必填 | 可选值 |
+|--------|------|--------|
+| 主题/产品 | 是 | 自由文本 |
+| 目标人群 | 是 | 自由文本 |
+| 视频时长 | 是 | 15秒/30秒/60秒/3分钟/5分钟 |
+| 脚本风格 | 是 | 轻松搞笑/专业讲解/情感故事/快节奏种草/沉浸式体验/对比测评/街头采访 |
+| 视频类型（口播/混剪/剧情）| 是 | 口播/混剪/剧情/实拍/动画 |
+| 分镜数量 | 否 | 3-4个/4-6个/6-8个/8个以上 |
+| 核心卖点 | 是 | 自由文本，多条换行分隔 |
+| 画面风格 | 否 | 明亮清新/暗调质感/电影感/日系温暖/赛博朋克/极简白/复古滤镜 |
+| BGM 风格 | 否 | 轻快活泼/热血激昂/治愈温馨/电子音乐/古风国潮/流行说唱/纯音乐 |
+| CTA/行动引导 | 否 | 自由文本 |
+| 补充说明 | 否 | 自由文本 |
+
+**n8n 立即返回**:
+```json
+{
+  "success": true,
+  "taskId": "dy_1234567890_abc",
+  "status": "processing",
+  "message": "工作流已启动，正在生成分镜脚本..."
+}
+```
+
+---
+
+### 4.2 查询状态
+
+**方法**: `GET`
+**示例路径**: `/webhook/example-video-status`
+**后端请求**: `GET /webhook/example-video-status?taskId=dy_1234567890_abc`
+
+根据任务所处阶段，返回不同结构：
+
+**阶段一：处理中**
+```json
+{
+  "success": true,
+  "taskId": "dy_1234567890_abc",
+  "status": "processing",
+  "stepName": "generating",
+  "message": "正在生成分镜脚本...",
+  "allowRevise": false,
+  "allowConfirm": false
+}
+```
+
+**阶段二：分镜稿件待确认**
+`stepName` 为 `"douyin_draft"` 时前端显示文案确认界面：
+```json
+{
+  "success": true,
+  "taskId": "dy_1234567890_abc",
+  "status": "waiting_user_feedback",
+  "stepName": "douyin_draft",
+  "message": "分镜脚本已生成，请确认或提出修改意见",
+  "preview": {
+    "text": "【分镜脚本全文】\n分镜1：...\n分镜2：...",
+    "images": [],
+    "videos": []
+  },
+  "allowRevise": true,
+  "allowConfirm": true
+}
+```
+
+**阶段三：逐帧图片生成中**
+`stepName` 为 `"douyin_frame_generating"` 时前端显示逐帧进度：
+```json
+{
+  "success": true,
+  "taskId": "dy_1234567890_abc",
+  "status": "processing",
+  "stepName": "douyin_frame_generating",
+  "message": "正在生成第 2/5 帧图片...",
+  "frames": [
+    {
+      "index": 0,
+      "imageUrl": "https://your-cdn.com/frame0.jpg",
+      "storyboardText": "开场：产品特写，手表表盘旋转",
+      "status": "pending"
+    },
+    {
+      "index": 1,
+      "imageUrl": null,
+      "storyboardText": "功能演示：心率监测界面",
+      "status": "pending"
+    }
+  ],
+  "currentFrameIndex": 1
+}
+```
+
+**阶段四：逐帧审核**
+`stepName` 为 `"douyin_frame_review"` 时前端显示当前帧供用户审核：
+```json
+{
+  "success": true,
+  "taskId": "dy_1234567890_abc",
+  "status": "processing",
+  "stepName": "douyin_frame_review",
+  "message": "请审核第 1/5 帧图片",
+  "frames": [
+    {
+      "index": 0,
+      "imageUrl": "https://your-cdn.com/frame0.jpg",
+      "storyboardText": "开场：产品特写，手表表盘旋转",
+      "status": "pending"
+    }
+  ],
+  "currentFrameIndex": 0
+}
+```
+
+> `frames[].status` 取值：`"pending"`（待审核）、`"approved"`（已通过）、`"rejected"`（已拒绝重新生成）
+
+**阶段五：视频生成中**
+`stepName` 为 `"douyin_video_generating"` 时前端显示视频生成进度：
+```json
+{
+  "success": true,
+  "taskId": "dy_1234567890_abc",
+  "status": "processing",
+  "stepName": "douyin_video_generating",
+  "message": "所有帧已通过，正在合成视频..."
+}
+```
+
+**阶段六：视频待审核**
+`stepName` 为 `"douyin_video_review"` 时前端显示视频播放器：
+```json
+{
+  "success": true,
+  "taskId": "dy_1234567890_abc",
+  "status": "processing",
+  "stepName": "douyin_video_review",
+  "message": "视频已生成，请审核",
+  "videoUrl": "https://your-cdn.com/output_video.mp4",
+  "preview": {
+    "text": "【分镜脚本全文】",
+    "images": [],
+    "videos": ["https://your-cdn.com/output_video.mp4"]
+  }
+}
+```
+
+**阶段七：任务完成**
+```json
+{
+  "success": true,
+  "taskId": "dy_1234567890_abc",
+  "status": "completed",
+  "stepName": "final",
+  "message": "抖音视频制作完成！",
+  "videoUrl": "https://your-cdn.com/output_video.mp4",
+  "preview": {
+    "text": "【分镜脚本全文】",
+    "images": [],
+    "videos": ["https://your-cdn.com/output_video.mp4"]
+  }
+}
+```
+
+---
+
+### 4.3 用户操作（确认/修改分镜稿件）
+
+**方法**: `POST`
+**示例路径**: `/webhook/example-video-action`
+
+**提交修改意见**:
+```json
+{
+  "taskId": "dy_1234567890_abc",
+  "action": "revise",
+  "feedback": "分镜3改为户外场景，增加运动感",
+  "previousText": "（首次修改携带初稿脚本全文，之后为空字符串）"
+}
+```
+
+**确认分镜稿件**（触发逐帧图片生成）:
+```json
+{
+  "taskId": "dy_1234567890_abc",
+  "action": "confirm",
+  "feedback": "",
+  "previousText": "已确认的分镜脚本全文"
+}
+```
+
+**确认视频完成**:
+```json
+{
+  "taskId": "dy_1234567890_abc",
+  "action": "confirm_video",
+  "feedback": "",
+  "previousText": ""
+}
+```
+
+**n8n 立即返回**:
+```json
+{
+  "success": true,
+  "status": "processing",
+  "message": "已接收，正在处理..."
+}
+```
+
+---
+
+### 4.4 单帧审核
+
+每帧图片生成后，前端显示该帧供用户通过或拒绝。
+
+**方法**: `POST`
+**示例路径**: `/webhook/example-video-frame`
+
+**通过当前帧**:
+```json
+{
+  "taskId": "dy_1234567890_abc",
+  "frameIndex": 0,
+  "action": "approve",
+  "feedback": ""
+}
+```
+
+**拒绝并要求重新生成**:
+```json
+{
+  "taskId": "dy_1234567890_abc",
+  "frameIndex": 0,
+  "action": "reject",
+  "feedback": "画面太暗，改为明亮户外场景"
+}
+```
+
+**n8n 立即返回**:
+```json
+{
+  "success": true,
+  "status": "processing",
+  "message": "审核已提交，正在生成下一帧..."
+}
+```
+
+> n8n 收到 `approve` 后继续生成下一帧；收到 `reject` 后根据 `feedback` 重新生成该帧，完成后将新图片 URL 更新到对应帧，`stepName` 改回 `"douyin_frame_review"`，`currentFrameIndex` 指向该帧。
+
+**所有帧审核通过后的轮询响应**（前端此时会出现"开始生成视频"按钮）:
+```json
+{
+  "success": true,
+  "taskId": "dy_1234567890_abc",
+  "status": "processing",
+  "stepName": "douyin_frame_review",
+  "message": "所有帧均已审核通过，可以开始生成视频",
+  "frames": [
+    { "index": 0, "imageUrl": "...", "storyboardText": "...", "status": "approved" },
+    { "index": 1, "imageUrl": "...", "storyboardText": "...", "status": "approved" }
+  ],
+  "currentFrameIndex": 1
+}
+```
+
+---
+
+### 4.5 触发视频生成
+
+所有帧审核通过后，用户点击"开始生成视频"按钮触发此接口。
+
+**方法**: `POST`
+**示例路径**: `/webhook/example-video-render`
+
+**后端请求体**:
+```json
+{
+  "taskId": "dy_1234567890_abc",
+  "confirmedText": "已确认的分镜脚本全文",
+  "frames": [
+    { "index": 0, "imageUrl": "https://your-cdn.com/frame0.jpg", "storyboardText": "开场：产品特写" },
+    { "index": 1, "imageUrl": "https://your-cdn.com/frame1.jpg", "storyboardText": "功能演示" }
+  ]
+}
+```
+
+**n8n 立即返回**:
+```json
+{
+  "success": true,
+  "status": "processing",
+  "message": "视频生成已启动，请稍候..."
+}
+```
+
+---
+
+### 4.6 重新生成视频
+
+视频审核不通过时，用户可点击"重新生成视频"（不重走图片生成流程）。
+
+**方法**: `POST`
+**示例路径**: `/webhook/example-video-retry`
+
+**后端请求体**:
+```json
+{
+  "taskId": "dy_1234567890_abc"
+}
+```
+
+**n8n 立即返回**:
+```json
+{
+  "success": true,
+  "status": "processing",
+  "message": "正在重新生成视频..."
+}
+```
+
+---
+
+## 5. 通用字段参考
+
+### 5.1 status 取值
+
+| status | 含义 | 适用平台 |
+|--------|------|----------|
+| `processing` | 后台处理中 | 两者 |
+| `waiting_user_feedback` | 等待用户确认/修改 | 两者 |
+| `completed` | 任务完成 | 两者 |
+| `failed` | 任务失败 | 两者 |
+
+### 5.2 stepName 取值（影响前端界面渲染）
+
+| stepName | 前端表现 | 说明 |
+|----------|----------|------|
+| `generating` / `draft` / `revising` / 其他 | 进度条 + 状态文字 | 通用处理中 |
+| `douyin_draft` | 文案审核界面（确认/修改按钮） | 抖音分镜稿件待确认 |
+| `douyin_frame_generating` | 逐帧进度 + 缩略图列表 | 抖音帧图片生成中 |
+| `douyin_frame_review` | 大图预览 + 通过/拒绝按钮 | 抖音帧审核 |
+| `douyin_video_generating` | 视频生成中旋转动画 | 抖音视频合成中 |
+| `douyin_video_review` | 视频播放器 + 确认/重新生成按钮 | 抖音视频审核 |
+| `final` | 完成展示（文案+图片 或 视频） | 任务完成 |
+
+### 5.3 history 消息格式
+
+```json
+{
+  "role": "system",
+  "type": "status",
+  "content": "✅ 工作流已启动",
+  "timestamp": 1700000000000
+}
+```
+
+| 字段 | 取值 |
+|------|------|
+| `role` | `"system"` / `"user"` / `"assistant"` |
+| `type` | `"status"` / `"preview"` / `"error"` |
+| `content` | 显示文本 |
+| `timestamp` | Unix 毫秒时间戳 |

@@ -1,0 +1,65 @@
+services:
+  workflow-studio:
+    build: .
+    depends_on:
+      - workflow-backend
+    ports:
+      - "${PORT:-3000}:80"
+    restart: unless-stopped
+
+  workflow-backend:
+    build: ./backend
+    depends_on:
+      workflow-postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET}
+      N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN}
+      N8N_TIMEOUT_MS: ${N8N_TIMEOUT_MS:-60000}
+      JSON_BODY_LIMIT: ${JSON_BODY_LIMIT:-15mb}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL}
+      UPLOADS_DIR: ${UPLOADS_DIR:-/app/storage/uploads}
+      UPLOADS_PUBLIC_PATH: ${UPLOADS_PUBLIC_PATH:-/uploads}
+      MAX_REFERENCE_IMAGE_BYTES: ${MAX_REFERENCE_IMAGE_BYTES:-3145728}
+      MAX_REFERENCE_IMAGE_COUNT: ${MAX_REFERENCE_IMAGE_COUNT:-3}
+      MAX_REFERENCE_IMAGE_REQUESTS: ${MAX_REFERENCE_IMAGE_REQUESTS:-30}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD:?Set ADMIN_INITIAL_PASSWORD}
+      XHS_START_WORKFLOW_URL: ${XHS_START_WORKFLOW_URL}
+      XHS_STATUS_QUERY_URL: ${XHS_STATUS_QUERY_URL}
+      XHS_USER_ACTION_URL: ${XHS_USER_ACTION_URL}
+      XHS_REGENERATE_IMAGE_URL: ${XHS_REGENERATE_IMAGE_URL}
+      DOUYIN_START_WORKFLOW_URL: ${DOUYIN_START_WORKFLOW_URL}
+      DOUYIN_STATUS_QUERY_URL: ${DOUYIN_STATUS_QUERY_URL}
+      DOUYIN_DOWNLOAD_URL: ${DOUYIN_DOWNLOAD_URL}
+      DOUYIN_USER_ACTION_URL: ${DOUYIN_USER_ACTION_URL}
+      DOUYIN_FRAME_ACTION_URL: ${DOUYIN_FRAME_ACTION_URL}
+      DOUYIN_GENERATE_VIDEO_URL: ${DOUYIN_GENERATE_VIDEO_URL}
+      DOUYIN_REGENERATE_VIDEO_URL: ${DOUYIN_REGENERATE_VIDEO_URL}
+    volumes:
+      - workflow_uploads_data:/app/storage/uploads
+    restart: unless-stopped
+
+  workflow-postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-workflow_studio}
+      POSTGRES_USER: ${POSTGRES_USER:-workflow_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - workflow_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-workflow_user} -d ${POSTGRES_DB:-workflow_studio}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  workflow_postgres_data:
+  workflow_uploads_data:
